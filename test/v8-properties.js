@@ -10,8 +10,10 @@ async function run() {
     vm.runInContext(fs.readFileSync(coreFile, "utf8"), context);
     const Sk = context.Sk;
     const check = (stage) => {
-        if (!hasFastProperties(Sk)) {
-            throw new Error("Sk has dictionary properties " + stage);
+        for (const [name, obj] of [["Sk", Sk], ["Sk.misceval.context", Sk.misceval.context]]) {
+            if (!hasFastProperties(obj)) {
+                throw new Error(name + " has dictionary properties " + stage);
+            }
         }
     };
     check("after core startup");
