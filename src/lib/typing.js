@@ -1350,6 +1350,67 @@ function $builtinmodule() {
             $flags: { OneArg: true },
             $doc: "Check if a class is a TypedDict.",
         },
+        dataclass_transform: {
+            $meth(args, kwargs) {
+                if (args.length > 0) {
+                    throw new pyTypeError(
+                        "dataclass_transform() takes 0 positional arguments but " +
+                            args.length +
+                            (args.length === 1 ? " was given" : " were given")
+                    );
+                }
+                let eqDefault = pyTrue;
+                let orderDefault = pyFalse;
+                let kwOnlyDefault = pyFalse;
+                let frozenDefault = pyFalse;
+                let fieldSpecifiers = new pyTuple([]);
+                const extraKwargs = [];
+                if (kwargs) {
+                    for (let i = 0; i < kwargs.length; i += 2) {
+                        const key = kwargs[i];
+                        const val = kwargs[i + 1];
+                        if (key === "eq_default") {
+                            eqDefault = val;
+                        } else if (key === "order_default") {
+                            orderDefault = val;
+                        } else if (key === "kw_only_default") {
+                            kwOnlyDefault = val;
+                        } else if (key === "frozen_default") {
+                            frozenDefault = val;
+                        } else if (key === "field_specifiers") {
+                            fieldSpecifiers = val;
+                        } else {
+                            extraKwargs.push(new pyStr(key), val);
+                        }
+                    }
+                }
+                const extra = new pyDict(extraKwargs);
+                return new Sk.builtin.sk_method(
+                    {
+                        $meth(clsOrFn) {
+                            const metadata = new pyDict([
+                                new pyStr("eq_default"), eqDefault,
+                                new pyStr("order_default"), orderDefault,
+                                new pyStr("kw_only_default"), kwOnlyDefault,
+                                new pyStr("frozen_default"), frozenDefault,
+                                new pyStr("field_specifiers"), fieldSpecifiers,
+                                new pyStr("kwargs"), extra,
+                            ]);
+                            return chainOrSuspend(
+                                Sk.abstr.sattr(clsOrFn, new pyStr("__dataclass_transform__"), metadata, true),
+                                () => clsOrFn
+                            );
+                        },
+                        $flags: { NamedArgs: ["cls_or_fn"] },
+                        $name: "decorator",
+                    },
+                    null,
+                    "typing"
+                );
+            },
+            $flags: { FastCall: true },
+            $doc: "Decorator to mark an object as providing dataclass-like behaviour.",
+        },
     });
 
     // ==================== Module metadata ====================
@@ -1418,6 +1479,7 @@ function $builtinmodule() {
             "assert_type",
             "reveal_type",
             "is_typeddict",
+            "dataclass_transform",
         ].map((x) => new pyStr(x)),
     );
 
