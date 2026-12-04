@@ -1188,6 +1188,17 @@ function $builtinmodule() {
 
     // ==================== Helper Functions ====================
 
+    const dataclassTransformAttr = new pyStr("__dataclass_transform__");
+    const dataclassTransformKeys = {
+        eq_default: new pyStr("eq_default"),
+        order_default: new pyStr("order_default"),
+        kw_only_default: new pyStr("kw_only_default"),
+        frozen_default: new pyStr("frozen_default"),
+        field_specifiers: new pyStr("field_specifiers"),
+        kwargs: new pyStr("kwargs"),
+    };
+    const emptyTuple = new pyTuple([]);
+
     setUpModuleMethods("typing", typing, {
         cast: {
             $meth(typ, val) {
@@ -1359,45 +1370,29 @@ function $builtinmodule() {
                             (args.length === 1 ? " was given" : " were given")
                     );
                 }
-                let eqDefault = pyTrue;
-                let orderDefault = pyFalse;
-                let kwOnlyDefault = pyFalse;
-                let frozenDefault = pyFalse;
-                let fieldSpecifiers = new pyTuple([]);
-                const extraKwargs = [];
-                if (kwargs) {
-                    for (let i = 0; i < kwargs.length; i += 2) {
-                        const key = kwargs[i];
-                        const val = kwargs[i + 1];
-                        if (key === "eq_default") {
-                            eqDefault = val;
-                        } else if (key === "order_default") {
-                            orderDefault = val;
-                        } else if (key === "kw_only_default") {
-                            kwOnlyDefault = val;
-                        } else if (key === "frozen_default") {
-                            frozenDefault = val;
-                        } else if (key === "field_specifiers") {
-                            fieldSpecifiers = val;
-                        } else {
-                            extraKwargs.push(new pyStr(key), val);
-                        }
-                    }
-                }
-                const extra = new pyDict(extraKwargs);
+                const extra = Sk.abstr.keywordArrayToPyDict(kwargs || []);
+                const pop = (key, fallback) => {
+                    const item = extra.pop$item(key);
+                    return item !== undefined ? item[1] : fallback;
+                };
+                const eqDefault = pop(dataclassTransformKeys.eq_default, pyTrue);
+                const orderDefault = pop(dataclassTransformKeys.order_default, pyFalse);
+                const kwOnlyDefault = pop(dataclassTransformKeys.kw_only_default, pyFalse);
+                const frozenDefault = pop(dataclassTransformKeys.frozen_default, pyFalse);
+                const fieldSpecifiers = pop(dataclassTransformKeys.field_specifiers, emptyTuple);
                 return new Sk.builtin.sk_method(
                     {
                         $meth(clsOrFn) {
                             const metadata = new pyDict([
-                                new pyStr("eq_default"), eqDefault,
-                                new pyStr("order_default"), orderDefault,
-                                new pyStr("kw_only_default"), kwOnlyDefault,
-                                new pyStr("frozen_default"), frozenDefault,
-                                new pyStr("field_specifiers"), fieldSpecifiers,
-                                new pyStr("kwargs"), extra,
+                                dataclassTransformKeys.eq_default, eqDefault,
+                                dataclassTransformKeys.order_default, orderDefault,
+                                dataclassTransformKeys.kw_only_default, kwOnlyDefault,
+                                dataclassTransformKeys.frozen_default, frozenDefault,
+                                dataclassTransformKeys.field_specifiers, fieldSpecifiers,
+                                dataclassTransformKeys.kwargs, extra,
                             ]);
                             return chainOrSuspend(
-                                Sk.abstr.sattr(clsOrFn, new pyStr("__dataclass_transform__"), metadata, true),
+                                Sk.abstr.sattr(clsOrFn, dataclassTransformAttr, metadata, true),
                                 () => clsOrFn
                             );
                         },
