@@ -122,6 +122,25 @@ class Test_Suspensions(unittest.TestCase):
         self.assertEqual(obj.foo, "foo")
         self.assertEqual(SleepingObjectGetatttr._foo.__get__(obj, None), "foo")
 
+    def test_comprehension_scope_survives_suspension(self):
+        def suspend_val(v):
+            sleep(0)
+            return v
+
+        i = "outer"
+        outer_free = 10
+        funcs = [(lambda: i + outer_free) for i in sleeping_gen(range(3)) if suspend_val(i) >= 0]
+        self.assertEqual(i, "outer")
+        self.assertEqual([f() for f in funcs], [12, 12, 12])
+
+        outer_free = 20
+        self.assertEqual([f() for f in funcs], [22, 22, 22])
+
+        x = "keep"
+        values = [suspend_val(x) * 2 for x in range(3)]
+        self.assertEqual(values, [0, 2, 4])
+        self.assertEqual(x, "keep")
+
 
 
 class ContextlibSuspensionTests(unittest.TestCase):
