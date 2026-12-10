@@ -5,6 +5,8 @@ the unittest module from cpython.
 
 '''
 import re
+import types
+from collections import Counter
 import sys
 from contextlib import contextmanager
 
@@ -268,6 +270,7 @@ class TestResult(object):
 
 class TestCase(object):
     failureException = AssertionError
+    longMessage = True
     _legacy_assertions = False
 
     def __init_subclass__(cls, **kwargs):
@@ -562,6 +565,55 @@ class TestCase(object):
 
     def __call__(self, *args, **kwargs):
         return self.run(*args, **kwargs)
+
+    def _formatMessage(self, msg, standardMsg):
+        if not self.longMessage:
+            return msg or standardMsg
+        if msg is None:
+            return standardMsg
+        return '%s : %s' % (standardMsg, msg)
+
+    def _describe_attribute_owner(self, obj):
+        if isinstance(obj, types.ModuleType):
+            return 'module %r' % obj.__name__
+        if isinstance(obj, type):
+            return 'type object %r' % obj.__name__
+        return '%r object' % type(obj).__name__
+
+    def assertHasAttr(self, obj, name, msg=None):
+        if not hasattr(obj, name):
+            self.fail(self._formatMessage(msg, '%s has no attribute %r' % (
+                self._describe_attribute_owner(obj), name)))
+
+    def assertNotHasAttr(self, obj, name, msg=None):
+        if hasattr(obj, name):
+            self.fail(self._formatMessage(msg, '%s has unexpected attribute %r' % (
+                self._describe_attribute_owner(obj), name)))
+
+    def assertDictEqual(self, d1, d2, msg=None):
+        self.assertIsInstance(d1, dict, 'First argument is not a dictionary')
+        self.assertIsInstance(d2, dict, 'Second argument is not a dictionary')
+        if d1 != d2:
+            self.fail(self._formatMessage(msg, 'Expected %s to equal %s' % (str(d1), str(d2))))
+
+    def assertCountEqual(self, first, second, msg=None):
+        first, second = list(first), list(second)
+        try:
+            first_counts, second_counts = Counter(first), Counter(second)
+        except TypeError:
+            # Match equal elements without assuming hashability or sortability.
+            for value in first:
+                try:
+                    second.remove(value)
+                except ValueError:
+                    break
+            else:
+                if not second:
+                    return
+        else:
+            if first_counts == second_counts:
+                return
+        self.fail(self._formatMessage(msg, 'Element counts were not equal'))
 
     def assertEqual(self, actual, expected, feedback=""):
         res = actual==expected
