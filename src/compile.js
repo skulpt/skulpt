@@ -2548,7 +2548,11 @@ Compiler.prototype.cclass = function (s) {
 
     this.u.private_ = s.name;
 
-    this.nameop(new Sk.builtin.str("__module__"), Sk.astnodes.Store, this.nameop(new Sk.builtin.str("__name__"), Sk.astnodes.Load));
+    const modName = this._gr(
+        "modname",
+        "$loc.__name__!==undefined?$loc.__name__:($gbl.__name__!==undefined?$gbl.__name__:(Sk.builtins.__name__!==undefined?Sk.builtins.__name__:new Sk.builtin.str(Sk.__future__.python3?'builtins':'__builtin__')))"
+    );
+    this.nameop(new Sk.builtin.str("__module__"), Sk.astnodes.Store, modName);
     if (Sk.__future__.python3) {
         this.nameop(new Sk.builtin.str("__qualname__"), Sk.astnodes.Store, "new Sk.builtin.str(" + JSON.stringify(this.u.qualname) + ")");
     }

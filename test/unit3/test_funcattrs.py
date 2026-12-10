@@ -107,6 +107,20 @@ class ClassQualnameTests(unittest.TestCase):
         self.assertEqual(CompilerQualnameGlobal.Inner.__qualname__, 'CompilerQualnameGlobal.Inner')
         del globals()['CompilerQualnameGlobal']
 
+    def test_class_in_empty_exec_namespace_and_qualname_slot(self):
+        ns = {}
+        exec('class C: pass', ns)
+        self.assertEqual(ns['C'].__module__, 'builtins')
+        self.assertEqual(ns['C'].__qualname__, 'C')
+
+        class Slotted:
+            __slots__ = ('__qualname__',)
+        self.assertEqual(
+            Slotted.__qualname__,
+            'ClassQualnameTests.test_class_in_empty_exec_namespace_and_qualname_slot.<locals>.Slotted',
+        )
+        self.assertIn('__qualname__', Slotted.__dict__)
+
 
 class FunctionPropertiesTest(FuncAttrsTest):
     # Include the external setUp method that is common to all tests

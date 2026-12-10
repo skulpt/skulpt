@@ -200,7 +200,7 @@ function tp$new(args, kwargs) {
 
 
     dict.$items().forEach(([key, val]) => {
-        if (!Sk.builtin.checkString(key) || key.v === "__classcell__") {
+        if (!Sk.builtin.checkString(key) || key.v === "__classcell__" || key.v === "__qualname__") {
             return;
         }
         if (slotSet && slotSet.has(key.v)) {
@@ -212,13 +212,12 @@ function tp$new(args, kwargs) {
     /* Set ht_qualname to dict['__qualname__'] if available, else to
     __name__.  The __qualname__ accessor will look for ht_qualname.
     */
-    if (klassProto.hasOwnProperty("__qualname__")) {
-        const qualname = klassProto.__qualname__;
+    const qualname = dict.quick$lookup(new Sk.builtin.str("__qualname__"));
+    if (qualname !== undefined) {
         if (!Sk.builtin.checkString(qualname)) {
             throw new Sk.builtin.TypeError("type __qualname__ must be a str, not '" + Sk.abstr.typeName(qualname) + "'");
         }
         klassProto.ht$qualname = qualname;
-        delete klassProto.__qualname__;
     }
 
     const proto = klass.prototype;
