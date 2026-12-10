@@ -535,6 +535,11 @@ SymbolTable.prototype.visitStmt = function (s) {
         case Sk.astnodes.ClassDef:
             this.addDef(s.name, DEF_LOCAL, s.lineno);
             this.SEQExpr(s.bases);
+            if (s.keywords) {
+                for (let k of s.keywords) {
+                    this.visitExpr(k.value);
+                }
+            }
             if (s.decorator_list) {
                 this.SEQExpr(s.decorator_list);
             }
