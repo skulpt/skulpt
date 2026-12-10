@@ -147,12 +147,18 @@ function readNamespaceEntry(namespace, name) {
     }
     const value = namespace[name];
     // Native modules can keep private JS helpers beside Python values.
-    if (!name.includes("$") || (value != null && value.sk$object === true)) {
+    if (value != null && (!name.includes("$") || value.sk$object === true)) {
         return value;
     }
 }
 
 function deleteNamespaceEntry(namespace, name) {
+    if (namespace === Sk.builtins) {
+        if (!Reflect.set(namespace, name, undefined)) {
+            throw new Sk.builtin.TypeError("cannot delete module namespace entry '" + Sk.unfixReserved(name) + "'");
+        }
+        return;
+    }
     if (!Reflect.deleteProperty(namespace, name)) {
         throw new Sk.builtin.TypeError("cannot delete module namespace entry '" + Sk.unfixReserved(name) + "'");
     }

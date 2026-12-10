@@ -20,6 +20,9 @@ Sk.importSearchPathForName = function (name, ext, searchPath) {
     var it, i;
 
     var tryPathAndBreakOnSuccess = function(filename, packagePath) {
+        if (!Sk.__future__.python3 && filename === "src/builtin/builtins.js") {
+            return;
+        }
         return Sk.misceval.chain(
             Sk.misceval.tryCatch(function() {
                 return Sk.read(filename);
@@ -540,10 +543,19 @@ Sk.importStar = function (module, loc, global) {
             loc[i.v] = Sk.abstr.gattr(module, i);
         }
     } else {
-        let props = Object["getOwnPropertyNames"](module["$d"]);
-        for (let i in props) {
-            if (props[i].charAt(0) != "_") {
-                loc[props[i]] = module["$d"][props[i]];
+        const dict = module.tp$getattr(Sk.builtin.str.$dict);
+        if (dict instanceof Sk.builtin.dict) {
+            for (const [key, value] of dict.$items()) {
+                if (Sk.builtin.checkString(key) && key.v.charAt(0) !== "_") {
+                    loc[key.$mangled] = value;
+                }
+            }
+        } else {
+            const props = Object["getOwnPropertyNames"](module["$d"]);
+            for (let i in props) {
+                if (props[i].charAt(0) != "_" && module["$d"][props[i]] !== undefined) {
+                    loc[props[i]] = module["$d"][props[i]];
+                }
             }
         }
     }

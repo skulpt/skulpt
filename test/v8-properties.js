@@ -54,6 +54,16 @@ async function run() {
         await Sk.misceval.asyncToPromise(() => Sk.importMainWithBody("v8_smoke", false,
             "import re\nimport math\nfrom datetime import datetime\nvalues = [i * i for i in range(10)]\n", true));
         check("after imports and execution");
+        if (future === Sk.python3) {
+            await Sk.misceval.asyncToPromise(() => Sk.importMainWithBody("v8_builtins_smoke", false,
+                "import builtins\norig_int = builtins.int\ndel builtins.int\nbuiltins.int = orig_int\nbuiltins._v8_temp = 1\ndel builtins._v8_temp\nbuiltins.__dict__['_v8_temp2'] = 2\ndel builtins.__dict__['_v8_temp2']\n", true));
+            check("after builtins import and mutation");
+        } else {
+            // Switching from Py3 to Py2 evicts the cached builtins module and lets a user builtins.py win.
+            await Sk.misceval.asyncToPromise(() => Sk.importMainWithBody("v8_py2_builtins", false,
+                "try:\n    import builtins\nexcept ImportError:\n    pass\nelse:\n    raise AssertionError('builtins imported in Py2')\n", true));
+            check("after Py2 builtins rejection");
+        }
     }
     Sk.builtins.open = origOpen;
     console.log(coreFile + ": V8 fast properties retained");

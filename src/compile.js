@@ -402,7 +402,7 @@ Compiler.prototype.ctuplelistorset = function(e, data, tuporlist) {
             if (!Sk.__future__.python3) {
                 throw new Sk.builtin.SyntaxError("List packing with stars is not supported in Python 2");
             }
-            return this._gr("load" + tuporlist, "new Sk.builtins['", tuporlist, "'](", this.cunpackstarstoarray(e.elts), ")");
+            return this._gr("load" + tuporlist, "new Sk.builtin.", tuporlist, "(", this.cunpackstarstoarray(e.elts), ")");
         } else if (tuporlist === "tuple") {
             allconsts = true;
             items = [];
@@ -426,14 +426,14 @@ Compiler.prototype.ctuplelistorset = function(e, data, tuporlist) {
                 for (i = 0; i < items.length; ++i) {
                     items[i] = this._gr("elem", items[i]);
                 }
-                return this._gr("load" + tuporlist, "new Sk.builtins['", tuporlist, "']([", items, "])");
+                return this._gr("load" + tuporlist, "new Sk.builtin.", tuporlist, "([", items, "])");
             }
         } else {
             items = [];
             for (i = 0; i < e.elts.length; ++i) {
                 items.push(this._gr("elem", this.vexpr(e.elts[i])));
             }
-            return this._gr("load" + tuporlist, "new Sk.builtins['", tuporlist, "']([", items, "])");
+            return this._gr("load" + tuporlist, "new Sk.builtin.", tuporlist, "([", items, "])");
         }
     }
 };
@@ -444,7 +444,7 @@ Compiler.prototype.csubdict = function(e, begin, end) {
         items.push(this.vexpr(e.keys[i]));
         items.push(this.vexpr(e.values[i])); 
     }
-    return this._gr("loaddict", "new Sk.builtins['dict']([", items, "])");
+    return this._gr("loaddict", "new Sk.builtin.dict([", items, "])");
 }
 
 Compiler.prototype.cdict = function (e) {
@@ -470,7 +470,7 @@ Compiler.prototype.cdict = function (e) {
                 elements = 0;
             }
             if (have_dict === 0) {
-                main_dict = this._gr("loaddict", "new Sk.builtins.dict([])");
+                main_dict = this._gr("loaddict", "new Sk.builtin.dict([])");
                 have_dict = 1;
             }
             sub_dict = this.vexpr(e.values[i]);
@@ -493,26 +493,26 @@ Compiler.prototype.cdict = function (e) {
     }
     if (have_dict === 0) {
         // add op buildmap
-        main_dict = this._gr("loaddict", "new Sk.builtins.dict([])");
+        main_dict = this._gr("loaddict", "new Sk.builtin.dict([])");
     }
     return main_dict;
 };
 
 Compiler.prototype.clistcomp = function(e) {
     Sk.asserts.assert(e instanceof Sk.astnodes.ListComp);
-    var tmp = this._gr("_compr", "new Sk.builtins['list']([])"); // note: _ is impt. for hack in name mangling (same as cpy)
+    var tmp = this._gr("_compr", "new Sk.builtin.list([])"); // note: _ is impt. for hack in name mangling (same as cpy)
     return this.ccompgen("list", tmp, e.generators, 0, e.elt, null, e);
 };
 
 Compiler.prototype.cdictcomp = function(e) {
     Sk.asserts.assert(e instanceof Sk.astnodes.DictComp);
-    var tmp = this._gr("_dcompr", "new Sk.builtins.dict([])");
+    var tmp = this._gr("_dcompr", "new Sk.builtin.dict([])");
     return this.ccompgen("dict", tmp, e.generators, 0, e.value, e.key, e);
 };
 
 Compiler.prototype.csetcomp = function(e) {
     Sk.asserts.assert(e instanceof Sk.astnodes.SetComp);
-    var tmp = this._gr("_setcompr", "new Sk.builtins.set([])");
+    var tmp = this._gr("_setcompr", "new Sk.builtin.set([])");
     return this.ccompgen("set", tmp, e.generators, 0, e.elt, null, e);
 };
 
@@ -708,7 +708,7 @@ Compiler.prototype.cslice = function (s) {
         high = s.upper ? this.vexpr(s.upper) : s.step ? "Sk.builtin.none.none$" : "new Sk.builtin.int_(2147483647)";
         step = s.step ? this.vexpr(s.step) : "Sk.builtin.none.none$";
     }
-    return this._gr("slice", "new Sk.builtins['slice'](", low, ",", high, ",", step, ")");
+    return this._gr("slice", "new Sk.builtin.slice(", low, ",", high, ",", step, ")");
 };
 
 Compiler.prototype.eslice = function (dims) {
@@ -719,7 +719,7 @@ Compiler.prototype.eslice = function (dims) {
     for (i = 0; i < dims.length; i++) {
         dimSubs.push(this.vslicesub(dims[i]));
     }
-    return this._gr("extslice", "new Sk.builtins['tuple']([", dimSubs, "])");
+    return this._gr("extslice", "new Sk.builtin.tuple([", dimSubs, "])");
 };
 
 Compiler.prototype.vslicesub = function (s) {
@@ -2134,7 +2134,7 @@ Compiler.prototype.buildcodeobj = function (n, coname, decorator_list, args, cal
     //
     if (kwarg) {
         this.u.localnames.push(kwarg.arg.v);
-        this.u.varDeclsCode += kwarg.arg.v + "=new Sk.builtins['dict']($kwa);";
+        this.u.varDeclsCode += kwarg.arg.v + "=new Sk.builtin.dict($kwa);";
         if (this.isCell(kwarg.arg)) {
             let mangled = fixReserved(mangleName(this.u.private_, kwarg.arg).v);
             this.u.varDeclsCode += "$cell." + mangled + "=" + mangled + ";";
@@ -2277,14 +2277,14 @@ Compiler.prototype.buildcodeobj = function (n, coname, decorator_list, args, cal
 
     let funcobj;
     if (decos.length > 0) {
-        out("$ret = new Sk.builtins['function'](", scopename, ",$gbl", frees, ");");
+        out("$ret = new Sk.builtin.func(", scopename, ",$gbl", frees, ");");
         for (let decorator of decos.reverse()) {
             out("$ret = Sk.misceval.callsimOrSuspendArray(", decorator, ",[$ret]);");
             this._checkSuspension();
         }
         funcobj = this._gr("funcobj", "$ret");
     } else {
-        funcobj = this._gr("funcobj", "new Sk.builtins['function'](", scopename, ",$gbl", frees, ")");
+        funcobj = this._gr("funcobj", "new Sk.builtin.func(", scopename, ",$gbl", frees, ")");
     }
     if (func_annotations) {
         out(funcobj, ".func_annotations=", func_annotations, ";");
@@ -2739,6 +2739,9 @@ Compiler.prototype.nameop = function (name, ctx, dataToStore) {
     if (name.v === "NotImplemented") {
         return "Sk.builtin.NotImplemented.NotImplemented$";
     }
+    if (name.v === "__debug__") {
+        return "Sk.builtin.bool.true$";
+    }
 
     mangled = mangleName(this.u.private_, name).v;
     // Have to do this before looking it up in the scope
@@ -2930,10 +2933,10 @@ Compiler.prototype.exitScope = function () {
     if (prev.name.v !== "<module>") {// todo; hacky
         mangled = prev.name["$r"]().v;
         mangled = mangled.substring(1, mangled.length - 1);
-        out(prev.scopename, ".co_name=new Sk.builtins['str']('", mangled, "');");
+        out(prev.scopename, ".co_name=new Sk.builtin.str('", mangled, "');");
         if (this.stack.length && this.u.ste.blockType == "class") {
             const classname = this.u.name.v;
-            out(prev.scopename, ".co_qualname=new Sk.builtins['str']('"+classname+ "." + mangled + "');");
+            out(prev.scopename, ".co_qualname=new Sk.builtin.str('"+classname+ "." + mangled + "');");
         }
     }
     for (var constant in prev.consts) {
@@ -2983,7 +2986,7 @@ Compiler.prototype.cprint = function (s) {
     n = s.values.length;
     // todo; dest disabled
     for (i = 0; i < n; ++i) {
-        out("$ret = Sk.misceval.print_(", /*dest, ',',*/ "new Sk.builtins['str'](", this.vexpr(s.values[i]), ").v);");
+        out("$ret = Sk.misceval.print_(", /*dest, ',',*/ "new Sk.builtin.str(", this.vexpr(s.values[i]), ").v);");
         this._checkSuspension(s);
     }
     if (s.nl) {
