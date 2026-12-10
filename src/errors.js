@@ -179,6 +179,38 @@ function BaseExc_add_note(note) {
     return Sk.builtin.none.none$;
 }
 
+function exceptionFields(fields) {
+    return Object.fromEntries(fields.map((field) => [field, {
+        $get() {
+            return this["$" + field] || Sk.builtin.none.none$;
+        },
+        $set(value) {
+            this["$" + field] = value;
+        },
+    }]));
+}
+
+// NameError and AttributeError metadata are keyword-only, separate from args.
+function keywordExtends(base, name, doc, fields) {
+    return Sk.abstr.buildNativeClass(name, {
+        base,
+        constructor: function pyExc(...args) {
+            base.apply(this, args);
+        },
+        slots: {
+            tp$doc: doc,
+            tp$init(args, kws) {
+                BaseExc_init.call(this, args);
+                const values = Sk.abstr.copyKeywordsToNamedArgs(name, fields, [], kws);
+                fields.forEach((field, i) => {
+                    this["$" + field] = values[i];
+                });
+            },
+        },
+        getsets: exceptionFields(fields),
+    });
+}
+
 function complexExtends(base, name, doc, init, descriptors, str) {
     descriptors || (descriptors = []);
     const flags = init ? {} : { sk$solidBase: false };
@@ -196,19 +228,7 @@ function complexExtends(base, name, doc, init, descriptors, str) {
             });
         },
         slots,
-        getsets: Object.fromEntries(
-            descriptors.map((getset) => [
-                getset,
-                {
-                    $get() {
-                        return this["$" + getset] || Sk.builtin.none.none$;
-                    },
-                    $set(v) {
-                        this["$" + getset] = v || Sk.builtin.none.none$;
-                    },
-                },
-            ])
-        ),
+        getsets: exceptionFields(descriptors),
         flags,
     });
 }
@@ -260,7 +280,7 @@ const ZeroDivisionError = simpleExtends(
 );
 
 const AssertionError = simpleExtends(Exception, "AssertionError", "Assertion failed.");
-const AttributeError = simpleExtends(Exception, "AttributeError", "Attribute not found.");
+const AttributeError = keywordExtends(Exception, "AttributeError", "Attribute not found.", ["name", "obj"]);
 const BufferError = simpleExtends(Exception, "BufferError", "Buffer error.");
 const EOFError = simpleExtends(Exception, "EOFError", "Read beyond end of file.");
 
@@ -299,7 +319,7 @@ const KeyError = complexExtends(LookupError, "KeyError", "Mapping key not found.
 
 const MemoryError = simpleExtends(Exception, "MemoryError", "Out of memory.");
 
-const NameError = simpleExtends(Exception, "NameError", "Name not found globally.");
+const NameError = keywordExtends(Exception, "NameError", "Name not found globally.", ["name"]);
 const UnboundLocalError = simpleExtends(
     NameError,
     "UnboundLocalError",
@@ -450,4 +470,24 @@ Sk.builtin.ExternalError = Sk.abstr.buildNativeClass("ExternalError", {
 Sk.builtin.getExcInfo = function (e) {
     const none = Sk.builtin.none.none$;
     return new Sk.builtin.tuple([e.ob$type || none, e, e.$traceback || none]);
+};
+
+// _PyObject_SetAttributeErrorContext preserves explicitly supplied metadata
+// and honors exception subclass setters, including errors from those setters.
+Sk.builtin.raiseAttributeErrorWithContext = function (error, obj, name, canSuspend) {
+    if (error instanceof AttributeError && error.$name === undefined && error.$obj === undefined) {
+        return Sk.misceval.chain(
+            error.tp$setattr(new Sk.builtin.str("name"), name, canSuspend),
+            () => error.tp$setattr(new Sk.builtin.str("obj"), obj, canSuspend),
+            () => {throw error;}
+        );
+    }
+    throw error;
+};
+
+// _PyEval_FormatExcCheckArg: missing names carry the failing identifier.
+Sk.builtin.nameError = function (message, name) {
+    const error = new NameError(message);
+    error.$name = new Sk.builtin.str(name);
+    return error;
 };

@@ -684,25 +684,21 @@ Sk.builtin.getattr = function getattr(obj, pyName, default_) {
     if (!Sk.builtin.checkString(pyName)) {
         throw new Sk.builtin.TypeError("attribute name must be string");
     }
-    const res = Sk.misceval.tryCatch(
-        () => obj.tp$getattr(pyName, true),
-        (e) => {
-            if (e instanceof Sk.builtin.AttributeError) {
-                return undefined;
-            } else {
-                throw e;
+    if (default_ === undefined) {
+        return Sk.abstr.gattr(obj, pyName, true);
+    }
+    return Sk.misceval.chain(
+        Sk.misceval.tryCatch(
+            () => obj.tp$getattr(pyName, true),
+            (error) => {
+                if (error instanceof Sk.builtin.AttributeError) {
+                    return undefined;
+                }
+                throw error;
             }
-        }
+        ),
+        (res) => (res === undefined ? default_ : res)
     );
-    return Sk.misceval.chain(res, (r) => {
-        if (r === undefined) {
-            if (default_ !== undefined) {
-                return default_;
-            }
-            throw new Sk.builtin.AttributeError(obj.sk$attrError() + " has no attribute " + Sk.misceval.objectRepr(pyName));
-        }
-        return r;
-    });
 };
 
 Sk.builtin.setattr = function setattr(obj, pyName, value) {
