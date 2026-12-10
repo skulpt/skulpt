@@ -842,7 +842,7 @@ Sk.abstr.gattr = function (obj, pyName, canSuspend) {
             return ret;
         }),
         (error) => {
-            return Sk.builtin.raiseAttributeErrorWithContext(error, obj, pyName);
+            return Sk.builtin.raiseAttributeErrorWithContext(error, obj, pyName, canSuspend);
         }
     );
 };

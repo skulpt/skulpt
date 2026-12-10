@@ -474,11 +474,11 @@ Sk.builtin.getExcInfo = function (e) {
 
 // _PyObject_SetAttributeErrorContext preserves explicitly supplied metadata
 // and honors exception subclass setters, including errors from those setters.
-Sk.builtin.raiseAttributeErrorWithContext = function (error, obj, name) {
+Sk.builtin.raiseAttributeErrorWithContext = function (error, obj, name, canSuspend) {
     if (error instanceof AttributeError && error.$name === undefined && error.$obj === undefined) {
         return Sk.misceval.chain(
-            error.tp$setattr(new Sk.builtin.str("name"), name, true),
-            () => error.tp$setattr(new Sk.builtin.str("obj"), obj, true),
+            error.tp$setattr(new Sk.builtin.str("name"), name, canSuspend),
+            () => error.tp$setattr(new Sk.builtin.str("obj"), obj, canSuspend),
             () => {throw error;}
         );
     }

@@ -684,14 +684,20 @@ Sk.builtin.getattr = function getattr(obj, pyName, default_) {
     if (!Sk.builtin.checkString(pyName)) {
         throw new Sk.builtin.TypeError("attribute name must be string");
     }
-    return Sk.misceval.tryCatch(
-        () => Sk.abstr.gattr(obj, pyName, true),
-        (error) => {
-            if (default_ !== undefined && error instanceof Sk.builtin.AttributeError) {
-                return default_;
+    if (default_ === undefined) {
+        return Sk.abstr.gattr(obj, pyName, true);
+    }
+    return Sk.misceval.chain(
+        Sk.misceval.tryCatch(
+            () => obj.tp$getattr(pyName, true),
+            (error) => {
+                if (error instanceof Sk.builtin.AttributeError) {
+                    return undefined;
+                }
+                throw error;
             }
-            throw error;
-        }
+        ),
+        (res) => (res === undefined ? default_ : res)
     );
 };
 

@@ -493,7 +493,7 @@ slots.__getattribute__ = {
         return Sk.misceval.chain(this.call(self, pyName, true), (res) => {
             if (res === undefined) {
                 const error = new Sk.builtin.AttributeError(Sk.abstr.typeName(self) + " has no attribute " + pyName.$jsstr());
-                return Sk.builtin.raiseAttributeErrorWithContext(error, self, pyName);
+                return Sk.builtin.raiseAttributeErrorWithContext(error, self, pyName, true);
             }
             return res;
         });

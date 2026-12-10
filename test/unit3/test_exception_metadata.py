@@ -113,6 +113,7 @@ class AttributeContextRegression(unittest.TestCase):
         with self.assertRaises(RuntimeError) as caught:
             obj.broken
         self.assertEqual(str(caught.exception), 'blocked')
+        self.assertEqual(getattr(obj, 'broken', 'fallback'), 'fallback')
         with self.assertRaises(Error) as caught:
             object.__getattribute__(obj, 'broken')
         self.assertEqual(str(caught.exception), 'manual')
