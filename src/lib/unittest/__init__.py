@@ -6,11 +6,59 @@ the unittest module from cpython.
 '''
 import re
 import sys
+from contextlib import contextmanager
 
 
 class SkipTest(Exception):
     """Exception raised to skip a test."""
     pass
+
+
+def _register_cleanup(cleanups, args, kwargs):
+    if not args:
+        raise TypeError('a cleanup function is required')
+    cleanups.append((args[0], args[1:], kwargs))
+
+
+def _enter_context(cm, add_cleanup):
+    cls = type(cm)
+    try:
+        enter = cls.__enter__
+        exit = cls.__exit__
+    except AttributeError:
+        raise TypeError('%r does not support the context manager protocol' % cls)
+    value = enter(cm)
+    add_cleanup(exit, cm, None, None, None)
+    return value
+
+
+_module_cleanups = []
+
+
+def addModuleCleanup(*args, **kwargs):
+    _register_cleanup(_module_cleanups, args, kwargs)
+
+
+def enterModuleContext(cm):
+    return _enter_context(cm, addModuleCleanup)
+
+
+def _run_scope_cleanups(cleanups):
+    errors = []
+    while cleanups:
+        function, args, kwargs = cleanups.pop()
+        try:
+            function(*args, **kwargs)
+        except Exception as error:
+            errors.append((type(error), error, error.__traceback__))
+    return errors
+
+
+def doModuleCleanups():
+    errors = _run_scope_cleanups(_module_cleanups)
+    if errors:
+        _, error, traceback = errors[0]
+        raise error.with_traceback(traceback)
 
 
 def skip(reason):
@@ -40,6 +88,38 @@ def skipUnless(condition, reason):
     if not condition:
         return skip(reason)
     return lambda func: func
+
+
+def expectedFailure(test_item):
+    test_item.__unittest_expecting_failure__ = True
+    return test_item
+
+
+class _UnexpectedSuccess(Exception):
+    pass
+
+
+class _ShouldStop(Exception):
+    pass
+
+
+_subtest_message_unset = object()
+
+
+class _SubTest(object):
+    def __init__(self, test_case, msg, params):
+        self.test_case = test_case
+        self.msg = msg
+        self.params = params
+
+    def __str__(self):
+        parts = []
+        if self.msg is not _subtest_message_unset:
+            parts.append('[%s]' % self.msg)
+        if self.params:
+            parts.append('(%s)' % ', '.join('%s=%r' % item for item in self.params.items()))
+        return ' '.join(parts) or '(<subtest>)'
+
 
 class _AssertRaisesContext(object):
     """A context manager used to implement TestCase.assertRaises* methods."""
@@ -120,6 +200,10 @@ class TestResult(object):
         self.failures = []
         self.errors = []
         self.skipped = []
+        self.expectedFailures = []
+        self.unexpectedSuccesses = []
+        self.failfast = False
+        self.shouldStop = False
 
     def startTestRun(self):
         pass
@@ -137,9 +221,13 @@ class TestResult(object):
         pass
 
     def addFailure(self, test, err):
+        if self.failfast:
+            self.stop()
         self.failures.append((test, self._exc_info_to_string(err)))
 
     def addError(self, test, err):
+        if self.failfast:
+            self.stop()
         self.errors.append((test, self._exc_info_to_string(err)))
 
     def _exc_info_to_string(self, err):
@@ -152,19 +240,45 @@ class TestResult(object):
     def addSkip(self, test, reason):
         self.skipped.append((test, reason))
 
+    def addExpectedFailure(self, test, err):
+        self.expectedFailures.append((test, self._exc_info_to_string(err)))
+
+    def addUnexpectedSuccess(self, test):
+        if self.failfast:
+            self.stop()
+        self.unexpectedSuccesses.append(test)
+
+    def addSubTest(self, test, subtest, err):
+        if err is not None:
+            if self.failfast:
+                self.stop()
+            failures = self.failures if issubclass(err[0], test.failureException) else self.errors
+            failures.append((subtest, self._exc_info_to_string(err)))
+
+    def stop(self):
+        self.shouldStop = True
+
     def wasSuccessful(self):
-        return not (self.failures or self.errors)
+        return not (self.failures or self.errors or self.unexpectedSuccesses)
 
 
 class TestCase(object):
     failureException = AssertionError
     _legacy_assertions = False
 
+    def __init_subclass__(cls, **kwargs):
+        cls._class_cleanups = []
+        super(TestCase, cls).__init_subclass__(**kwargs)
+
     def __init__(self, methodName='runTest'):
         self._testMethodName = methodName
         self._cleanups = []
         self._active_result = None
         self._cleanups_ok = True
+        self._subtest = None
+        self._subtests_ok = True
+        self._expecting_failure = False
+        self._expected_subtest_failure = None
         if methodName != 'runTest' and not hasattr(self, methodName):
             raise ValueError('no such test method in %s: %s' % (self.__class__, methodName))
         self.numPassed = 0
@@ -182,6 +296,26 @@ class TestCase(object):
 
     def tearDown(self):
         pass
+
+    @classmethod
+    def setUpClass(cls):
+        pass
+
+    @classmethod
+    def tearDownClass(cls):
+        pass
+
+    @classmethod
+    def addClassCleanup(cls, *args, **kwargs):
+        _register_cleanup(cls._class_cleanups, args, kwargs)
+
+    @classmethod
+    def enterClassContext(cls, cm):
+        return _enter_context(cm, cls.addClassCleanup)
+
+    @classmethod
+    def doClassCleanups(cls):
+        cls.tearDown_exceptions = _run_scope_cleanups(cls._class_cleanups)
     
     def cleanName(self,funcName):
         return funcName.__func__.__name__
@@ -248,20 +382,10 @@ class TestCase(object):
         return TestResult()
 
     def addCleanup(self, *args, **kwargs):
-        if not args:
-            raise TypeError('addCleanup() requires a cleanup function')
-        self._cleanups.append((args[0], args[1:], kwargs))
+        _register_cleanup(self._cleanups, args, kwargs)
 
     def enterContext(self, cm):
-        cls = type(cm)
-        try:
-            enter = cls.__enter__
-            exit = cls.__exit__
-        except AttributeError:
-            raise TypeError('%r does not support the context manager protocol' % cls)
-        value = enter(cm)
-        self.addCleanup(exit, cm, None, None, None)
-        return value
+        return _enter_context(cm, self.addCleanup)
 
     def doCleanups(self):
         result = self._active_result
@@ -270,7 +394,8 @@ class TestCase(object):
         success = True
         while self._cleanups:
             function, args, kwargs = self._cleanups.pop()
-            if not self._run_test_part(lambda: function(*args, **kwargs), result):
+            passed, _ = self._run_test_part(lambda: function(*args, **kwargs), result)
+            if not passed:
                 success = False
         if self._active_result is not None:
             self._cleanups_ok = self._cleanups_ok and success
@@ -289,22 +414,65 @@ class TestCase(object):
             print(message)
         return success
 
-    def _run_test_part(self, function, result):
+    def _run_test_part(self, function, result, expecting_failure=False):
         try:
             function()
         except KeyboardInterrupt:
             raise
+        except _ShouldStop:
+            return self._subtests_ok, self._expected_subtest_failure
         except SkipTest as error:
             result.addSkip(self, str(error))
         except BaseException as error:
             exc_info = (type(error), error, error.__traceback__)
+            if expecting_failure:
+                return True, exc_info
             if isinstance(error, self.failureException):
                 result.addFailure(self, exc_info)
             else:
                 result.addError(self, exc_info)
         else:
-            return True
-        return False
+            return True, None
+        return False, None
+
+    @contextmanager
+    def subTest(self, msg=_subtest_message_unset, **params):
+        result = self._active_result
+        add_subtest = getattr(result, 'addSubTest', None)
+        if add_subtest is None:
+            yield
+            return
+
+        parent = self._subtest
+        if parent is not None:
+            for name, value in parent.params.items():
+                params.setdefault(name, value)
+        subtest = self._subtest = _SubTest(self, msg, params)
+        previous_success = self._subtests_ok
+        self._subtests_ok = True
+        try:
+            try:
+                yield
+            except (KeyboardInterrupt, _ShouldStop):
+                raise
+            except SkipTest as error:
+                self._subtests_ok = False
+                result.addSkip(subtest, str(error))
+            except BaseException as error:
+                exc_info = (type(error), error, error.__traceback__)
+                if self._expecting_failure:
+                    self._expected_subtest_failure = exc_info
+                    raise _ShouldStop()
+                self._subtests_ok = False
+                add_subtest(self, subtest, exc_info)
+            else:
+                if self._subtests_ok:
+                    add_subtest(self, subtest, None)
+            if not self._subtests_ok and getattr(result, 'failfast', False):
+                raise _ShouldStop()
+        finally:
+            self._subtests_ok = self._subtests_ok and previous_success
+            self._subtest = parent
 
     def run(self, result=None):
         own_result = result is None
@@ -323,17 +491,42 @@ class TestCase(object):
                     return result
             self._active_result = result
             self._cleanups_ok = True
+            self._subtests_ok = True
             try:
-                passed = self._run_test_part(self.setUp, result)
+                expecting_failure = (getattr(self, '__unittest_expecting_failure__', False) or
+                                     getattr(getattr(method, '__func__', method), '__unittest_expecting_failure__', False))
+                passed, _ = self._run_test_part(self.setUp, result)
+                expected_failure = None
                 if passed:
-                    passed = self._run_test_part(method, result)
-                    torn_down = self._run_test_part(self.tearDown, result)
+                    self._expecting_failure = expecting_failure
+                    try:
+                        passed, expected_failure = self._run_test_part(method, result, expecting_failure)
+                    finally:
+                        self._expecting_failure = False
+                    torn_down, _ = self._run_test_part(self.tearDown, result)
                     passed = passed and torn_down
                 self.doCleanups()
-                if passed and self._cleanups_ok:
-                    result.addSuccess(self)
+                if passed and self._cleanups_ok and self._subtests_ok:
+                    if not expecting_failure:
+                        result.addSuccess(self)
+                    elif expected_failure is not None:
+                        add_failure = getattr(result, 'addExpectedFailure', None)
+                        if add_failure is not None:
+                            add_failure(self, expected_failure)
+                        else:
+                            result.addSuccess(self)
+                    else:
+                        add_success = getattr(result, 'addUnexpectedSuccess', None)
+                        if add_success is not None:
+                            add_success(self)
+                        else:
+                            try:
+                                raise _UnexpectedSuccess('The test was supposed to fail, but it passed')
+                            except _UnexpectedSuccess as error:
+                                result.addFailure(self, (type(error), error, error.__traceback__))
             finally:
                 self._active_result = None
+                self._expected_subtest_failure = None
             return result
         finally:
             result.stopTest(self)
