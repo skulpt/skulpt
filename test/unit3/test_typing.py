@@ -911,5 +911,124 @@ class TestSkulptTypingIntegration(unittest.TestCase):
         self.assertIsNot(UserId, int)
 
 
+class TestDataclassTransform(unittest.TestCase):
+    """CPython Lib/test/test_typing.py DataclassTransformTests."""
+
+    def test_decorator(self):
+        from typing import dataclass_transform
+
+        def create_model(*, frozen: bool = False, kw_only: bool = True):
+            return lambda cls: cls
+
+        decorated = dataclass_transform(kw_only_default=True, order_default=False)(create_model)
+
+        class CustomerModel:
+            id: int
+
+        self.assertIs(decorated, create_model)
+        self.assertEqual(
+            decorated.__dataclass_transform__,
+            {
+                "eq_default": True,
+                "order_default": False,
+                "kw_only_default": True,
+                "frozen_default": False,
+                "field_specifiers": (),
+                "kwargs": {},
+            },
+        )
+        self.assertIs(
+            decorated(frozen=True, kw_only=False)(CustomerModel),
+            CustomerModel,
+        )
+
+    def test_base_class(self):
+        from typing import dataclass_transform
+
+        class ModelBase:
+            def __init_subclass__(cls, *, frozen: bool = False): ...
+
+        Decorated = dataclass_transform(
+            eq_default=True,
+            order_default=True,
+            # Arbitrary unrecognized kwargs are accepted at runtime.
+            make_everything_awesome=True,
+        )(ModelBase)
+
+        class CustomerModel(Decorated, frozen=True):
+            id: int
+
+        self.assertIs(Decorated, ModelBase)
+        self.assertEqual(
+            Decorated.__dataclass_transform__,
+            {
+                "eq_default": True,
+                "order_default": True,
+                "kw_only_default": False,
+                "frozen_default": False,
+                "field_specifiers": (),
+                "kwargs": {"make_everything_awesome": True},
+            },
+        )
+        self.assertTrue(issubclass(CustomerModel, Decorated))
+
+    def test_metaclass(self):
+        from typing import dataclass_transform
+
+        class Field: ...
+
+        class ModelMeta(type):
+            def __new__(
+                cls, name, bases, namespace, *, init: bool = True,
+            ):
+                return super().__new__(cls, name, bases, namespace)
+
+        Decorated = dataclass_transform(
+            order_default=True, frozen_default=True, field_specifiers=(Field,)
+        )(ModelMeta)
+
+        class ModelBase(metaclass=Decorated): ...
+
+        class CustomerModel(ModelBase, init=False):
+            id: int
+
+        self.assertIs(Decorated, ModelMeta)
+        self.assertEqual(
+            Decorated.__dataclass_transform__,
+            {
+                "eq_default": True,
+                "order_default": True,
+                "kw_only_default": False,
+                "frozen_default": True,
+                "field_specifiers": (Field,),
+                "kwargs": {},
+            },
+        )
+        self.assertIsInstance(CustomerModel, Decorated)
+
+    def test_all_and_keyword_only_signature(self):
+        # Bespoke Skulpt regression checks for __all__, keyword-only args, and reused decorators.
+        import typing
+        from typing import dataclass_transform
+
+        self.assertIn("dataclass_transform", typing.__all__)
+
+        dec = dataclass_transform()
+
+        class A:
+            pass
+
+        class B:
+            pass
+
+        self.assertIs(dec(A), A)
+        self.assertIs(dec(B), B)
+        A.__dataclass_transform__["eq_default"] = False
+        self.assertTrue(B.__dataclass_transform__["eq_default"])
+
+        with self.assertRaises(TypeError):
+            dataclass_transform(True)
+
+
 if __name__ == '__main__':
     unittest.main()
