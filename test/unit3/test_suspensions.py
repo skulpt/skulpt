@@ -137,8 +137,8 @@ class Test_Suspensions(unittest.TestCase):
         self.assertEqual([f() for f in funcs], [22, 22, 22])
 
         x = "keep"
-        values = [suspend_val(x) * 2 for x in range(3)]
-        self.assertEqual(values, [0, 2, 4])
+        values = [(suspend_val(x), x * 2) for x in range(3)]
+        self.assertEqual(values, [(0, 0), (1, 2), (2, 4)])
         self.assertEqual(x, "keep")
 
 

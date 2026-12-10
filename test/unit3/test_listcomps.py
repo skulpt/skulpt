@@ -41,6 +41,8 @@ class ListComprehensionTest(unittest.TestCase):
                     # We care about e.g. NameError vs UnboundLocalError
                     self.assertIs(type(e), raises)
                 else:
+                    if raises:
+                        self.fail("{} not raised".format(raises))
                     for k, v in (outputs or {}).items():
                         self.assertEqual(get_output(newns, k), v, k)
 
