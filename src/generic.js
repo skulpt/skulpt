@@ -100,11 +100,7 @@ Sk.generic.setAttr = function __setattr__(pyName, value, canSuspend) {
                 dict[jsMangled] = value;
                 return;
             } else if (dict[jsMangled] !== undefined) {
-                if (dict === Sk.builtins) {
-                    dict[jsMangled] = undefined;
-                } else {
-                    delete dict[jsMangled];
-                }
+                delete dict[jsMangled];
                 return;
             }
         }

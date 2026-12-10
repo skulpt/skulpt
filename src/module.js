@@ -153,12 +153,6 @@ function readNamespaceEntry(namespace, name) {
 }
 
 function deleteNamespaceEntry(namespace, name) {
-    if (namespace === Sk.builtins) {
-        if (!Reflect.set(namespace, name, undefined)) {
-            throw new Sk.builtin.TypeError("cannot delete module namespace entry '" + Sk.unfixReserved(name) + "'");
-        }
-        return;
-    }
     if (!Reflect.deleteProperty(namespace, name)) {
         throw new Sk.builtin.TypeError("cannot delete module namespace entry '" + Sk.unfixReserved(name) + "'");
     }

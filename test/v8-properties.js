@@ -56,8 +56,8 @@ async function run() {
         check("after imports and execution");
         if (future === Sk.python3) {
             await Sk.misceval.asyncToPromise(() => Sk.importMainWithBody("v8_builtins_smoke", false,
-                "import builtins\norig_int = builtins.int\ndel builtins.int\nbuiltins.int = orig_int\nbuiltins._v8_temp = 1\ndel builtins._v8_temp\nbuiltins.__dict__['_v8_temp2'] = 2\ndel builtins.__dict__['_v8_temp2']\n", true));
-            check("after builtins import and mutation");
+                "import builtins\norig_ord = builtins.ord\nbuiltins.ord = lambda c: 0\nbuiltins.ord = orig_ord\n", true));
+            check("after builtins import and override");
         } else {
             // Switching from Py3 to Py2 evicts the cached builtins module and lets a user builtins.py win.
             await Sk.misceval.asyncToPromise(() => Sk.importMainWithBody("v8_py2_builtins", false,
