@@ -1334,7 +1334,7 @@ Sk.misceval.cellOwner = function (closure, name) {
 Sk.exportSymbol("Sk.misceval.cellOwner", Sk.misceval.cellOwner);
 
 // Preserve the shared cell dictionaries rather than copying their contents.
-// Functions and inlined comprehension scopes use the same closure linkage.
+// Functions, class bodies, and inlined comprehension scopes share this linkage.
 Sk.misceval.makeClosure = function (closure, closure2) {
     if (closure2 !== undefined && closure2 !== closure) {
         Object.setPrototypeOf(closure, closure2);
@@ -1428,13 +1428,9 @@ Sk.misceval.buildClass = function (globals, func, name, bases, cell, kws, closur
     }
     // @todo add qualname here to pass to the code object
 
-    const l_cell = cell === undefined ? {} : cell;
-
     // Look up enclosing free variables without overwriting local cells or
     // copying their current values. Nested classes can share both dictionaries.
-    if (closure2 !== undefined && closure2 !== l_cell) {
-        Object.setPrototypeOf(l_cell, closure2);
-    }
+    const l_cell = Sk.misceval.makeClosure(cell === undefined ? {} : cell, closure2);
 
     // Retain the body's original cell, as __build_class__ does in CPython;
     // a custom namespace may discard or replace its __classcell__ entry.
