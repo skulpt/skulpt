@@ -590,5 +590,9 @@ class BuiltinTest(unittest.TestCase):
         self.assertEqual(sum([A(), A()]), 3)
         self.assertEqual(sum([1,2,3], A()), 8)
 
+    def test_builtins_module_is_py3_only(self):
+        with self.assertRaises(ImportError):
+            import builtins
+
 if __name__ == "__main__":
     unittest.main()

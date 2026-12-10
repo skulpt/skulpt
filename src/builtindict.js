@@ -9,7 +9,6 @@ Sk.builtins = {
     "max"       : null,
     "sum"       : null,
     "abs"       : null,
-    "fabs"      : null,
     "ord"       : null,
     "chr"       : null,
     "hex"       : null,
@@ -92,8 +91,8 @@ Sk.builtins = {
     "raw_input" : new Sk.builtin.func(Sk.builtin.raw_input),
     "setattr"   : null,
     /*'read': Sk.builtin.read,*/
-    "jseval"    : Sk.builtin.jseval,
-    "jsmillis"  : Sk.builtin.jsmillis,
+    "jseval"    : new Sk.builtin.func(Sk.builtin.jseval),
+    "jsmillis"  : new Sk.builtin.func(Sk.builtin.jsmillis),
     "quit"      : new Sk.builtin.func(Sk.builtin.quit),
     "exit"      : new Sk.builtin.func(Sk.builtin.quit),
     "print"     : null,
@@ -107,21 +106,21 @@ Sk.builtins = {
     // "bytearray" : Sk.builtin.bytearray,
     // "callable"  : Sk.builtin.callable,
     // "delattr"   : Sk.builtin.delattr,
-    "execfile"  : Sk.builtin.execfile,
+    "execfile"  : new Sk.builtin.func(Sk.builtin.execfile),
     
-    "help"      : Sk.builtin.help,
+    "help"      : new Sk.builtin.func(Sk.builtin.help),
     // "locals"    : Sk.builtin.locals,
-    "memoryview": Sk.builtin.memoryview,
+    "memoryview": new Sk.builtin.func(Sk.builtin.memoryview),
     // "next"      : Sk.builtin.next_,
     // "pow"       : Sk.builtin.pow,
-    "reload"    : Sk.builtin.reload,
+    "reload"    : new Sk.builtin.func(Sk.builtin.reload),
     "super_$rw$"     : Sk.builtin.super_,
     "unichr"    : new Sk.builtin.func(Sk.builtin.unichr),
     "vars"      : Sk.builtin.vars,
-    "apply_$rw$": Sk.builtin.apply_,
-    "buffer"    : Sk.builtin.buffer,
-    "coerce"    : Sk.builtin.coerce,
-    "intern"    : Sk.builtin.intern,
+    "apply_$rw$": new Sk.builtin.func(Sk.builtin.apply_),
+    "buffer"    : new Sk.builtin.func(Sk.builtin.buffer),
+    "coerce"    : new Sk.builtin.func(Sk.builtin.coerce),
+    "intern"    : new Sk.builtin.func(Sk.builtin.intern),
 
 
     "property"     : Sk.builtin.property,
@@ -138,12 +137,25 @@ Sk.builtins = {
     "unicode"       : undefined,
     "basestring"    : undefined,
 
-    "Ellipsis": Sk.builtin.Ellipsis
+    "None"          : Sk.builtin.none.none$,
+    "True"          : Sk.builtin.bool.true$,
+    "False"         : Sk.builtin.bool.false$,
+    "NotImplemented": Sk.builtin.NotImplemented.NotImplemented$,
+    "Ellipsis"      : Sk.builtin.Ellipsis,
+    "__debug__"     : Sk.builtin.bool.true$,
+
+    // Module metadata preallocated so importing builtins keeps Sk.builtins in fast mode.
+    "__name__"      : new Sk.builtin.str("builtins"),
+    "__doc__"       : new Sk.builtin.str("Built-in functions, exceptions, and other objects."),
+    "__package__"   : new Sk.builtin.str(""),
+    "__loader__"    : Sk.builtin.none.none$,
+    "__spec__"      : Sk.builtin.none.none$,
 };
 
 const pyNone = Sk.builtin.none.none$;
 const emptyTuple = new Sk.builtin.tuple();
 const pyZero = new Sk.builtin.int_(0);
+const builtinsModName = new Sk.builtin.str("builtins");
 
 Sk.abstr.setUpModuleMethods("builtins", Sk.builtins, {
     // __build_class__: {
@@ -604,6 +616,10 @@ Sk.setupObjects = function (py3) {
             "builtins"
         );
     } else {
+        const cachedBuiltins = Sk.sysmodules.quick$lookup(builtinsModName);
+        if (cachedBuiltins !== undefined && cachedBuiltins.$d === Sk.builtins) {
+            Sk.sysmodules.pop$item(builtinsModName);
+        }
         Sk.builtins["range"] = new Sk.builtin.sk_method(
             {
                 $meth: Sk.builtin.range,

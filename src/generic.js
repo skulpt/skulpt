@@ -84,7 +84,7 @@ Sk.generic.setAttr = function __setattr__(pyName, value, canSuspend) {
 
     const dict = this.$d;
     if (dict !== undefined && dict !== null) {
-        if (dict.dict$setItem) {
+        if (dict.sk$object && dict.dict$setItem) {
             if (value !== undefined) {
                 return dict.dict$setItem(pyName, value);
             } else {
