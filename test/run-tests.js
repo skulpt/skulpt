@@ -79,8 +79,12 @@ function checkFallbackBundling(es2020Core, compatCore, devCore, stdlibDir) {
     console.log("Packaged re keeps optional regex syntax in runtime constructors");
 }
 
+function printHeading(title) {
+    console.log(`\n=== ${title} ===\n`);
+}
+
 function runJSBITests() {
-    console.log("Testing numeric modules with JSBI");
+    printHeading("Numeric tests with JSBI");
     for (const moduleName of ["test_int", "test_pow", "test_fractions", "test_decimal"]) {
         run(
             "--require",
@@ -94,7 +98,7 @@ function runJSBITests() {
 }
 
 function runUnicodeFallbackTests() {
-    console.log("Testing with Unicode property escapes disabled");
+    printHeading("Unicode fallback tests");
     // Each suite starts in a fresh process with the capability disabled before startup.
     for (const moduleName of ["test_re", "skulpt_re", "string_functions"]) {
         run(
@@ -114,6 +118,7 @@ function runRuntimeTests() {
         process.exit(1);
     }
 
+    printHeading("Build and runtime checks");
     const webpack = require.resolve("webpack/bin/webpack.js");
     const outputDir = "support/tmp/runtime-test";
     const distProd = fs.existsSync("dist/skulpt.min.js") ? "dist/skulpt.min.js" : null;
@@ -161,9 +166,12 @@ switch (process.argv[2] || "all") {
         } else {
             console.log("Skipping JSBI and Unicode fallback tests (built core omits fallbacks)");
         }
+        printHeading("Suspension and script tests");
         run("test/generator_suspensions.js");
         run("test/testwrapper.js");
+        printHeading("Python 2 unit tests");
         run("test/testunit.js");
+        printHeading("Python 3 unit tests");
         run("test/testunit.js", "--python3");
         if (hasFallbacks) {
             runUnicodeFallbackTests();
