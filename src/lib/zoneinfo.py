@@ -47,8 +47,7 @@ class ZoneInfo(tzinfo):
             raise TypeError("ZoneInfo keys must be strings")
         if any(part in ("", ".", "..") for part in key.split("/")):
             raise ValueError("ZoneInfo keys must be normalized relative paths")
-        # Recent versions of Intl also accept numeric offsets as identifiers.
-        zone = None if key.startswith(("+", "-")) else load_zone(key)
+        zone = load_zone(key)
         if zone is None:
             raise ZoneInfoNotFoundError("No time zone found with key " + key)
         self = super().__new__(cls)
@@ -87,15 +86,15 @@ class ZoneInfo(tzinfo):
         after = self._offset(ts + _DAY)
         if before == after:
             return before, ts - before
-        first = self._offset(ts - before)
-        second = self._offset(ts - after)
-        if first == second:
-            return first, ts - first
+        offset_at_first = self._offset(ts - before)
+        offset_at_second = self._offset(ts - after)
+        if offset_at_first == offset_at_second:
+            return offset_at_first, ts - offset_at_first
         # Both candidates work (fold) or neither does (gap).
         # In a gap the nominal UTC instant is on the opposite side of
         # the transition. Use the candidate with the right name instead.
         offset = after if wall.fold else before
-        return offset, ts - (before if first == offset else after)
+        return offset, ts - (before if offset_at_first == offset else after)
 
     def _fixed(self):
         return self._canonical in ("UTC", "GMT") or self._canonical.startswith("Etc/GMT")
@@ -103,12 +102,14 @@ class ZoneInfo(tzinfo):
     def utcoffset(self, dt):
         if dt is None:
             return timedelta(seconds=self._offset(0)) if self._fixed() else None
-        return timedelta(seconds=self._resolve(dt)[0])
+        offset, _ = self._resolve(dt)
+        return timedelta(seconds=offset)
 
     def tzname(self, dt):
         if dt is None:
             return self._name(0) if self._fixed() else None
-        return self._name(self._resolve(dt)[1])
+        _, timestamp = self._resolve(dt)
+        return self._name(timestamp)
 
     def dst(self, dt):
         if dt is None:
@@ -117,7 +118,8 @@ class ZoneInfo(tzinfo):
         jan = self._offset(_timestamp(datetime(dt.year, 1, 1)))
         jul = self._offset(_timestamp(datetime(dt.year, 7, 1)))
         standard = max(jan, jul) if self._canonical == "Europe/Dublin" else min(jan, jul)
-        return timedelta(seconds=self._resolve(dt)[0] - standard)
+        offset, _ = self._resolve(dt)
+        return timedelta(seconds=offset - standard)
 
     def fromutc(self, dt):
         if not isinstance(dt, datetime):

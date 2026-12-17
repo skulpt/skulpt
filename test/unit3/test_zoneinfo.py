@@ -3,6 +3,7 @@
 Use the host's Intl database instead of loading TZif fixtures. Intl short
 names are locale-dependent, so only compare exact abbreviations for UTC.
 """
+import sys
 import unittest
 import zoneinfo
 from datetime import datetime, date, time, timedelta, timezone
@@ -32,6 +33,8 @@ class ZoneInfoTest(unittest.TestCase):
         bad_keys = [
             "Eurasia/Badzone",  # Plausible but does not exist
             "BZQ",
+            # Intl also accepts these non-IANA identifiers.
+            "PST", "CST", "IST", "+02:00",
             "America.Los_Angeles",
             "🇨🇦",  # Non-ascii
             "Europe",  # Is a directory, see issue gh-85702
@@ -40,6 +43,14 @@ class ZoneInfoTest(unittest.TestCase):
         for bad_key in bad_keys:
             with self.assertRaises(zoneinfo.ZoneInfoNotFoundError):
                 ZoneInfo(bad_key)
+
+    # CPython's file and search path tests require TZif filesystem access.
+    @unittest.skipUnless(sys.implementation.name == "skulpt", "Skulpt only")
+    def test_skulpt_filesystem_guards(self):
+        with self.assertRaises(NotImplementedError):
+            ZoneInfo.from_file(None)
+        with self.assertRaises(NotImplementedError):
+            zoneinfo.reset_tzpath(["/usr/share/zoneinfo"])
 
     def test_bad_keys_paths(self):
         bad_keys = [
