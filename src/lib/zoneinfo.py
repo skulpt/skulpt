@@ -34,6 +34,7 @@ def _timestamp(dt):
 
 class ZoneInfo(tzinfo):
     _cache = {}
+    _file_dst = None
 
     def __new__(cls, key):
         cache = cls._cache.setdefault(cls, {})
@@ -66,16 +67,23 @@ class ZoneInfo(tzinfo):
 
     @classmethod
     def from_file(cls, file_obj, key=None):
-        raise NotImplementedError("Skulpt cannot read TZif files")
+        from _tzif import parse
+        self = super().__new__(cls)
+        self._offset, self._name, self._file_dst, self._file_fixed = parse(file_obj.read())
+        self._key = key
+        self._file_repr = repr(file_obj)
+        return self
 
     @property
     def key(self):
         return self._key
 
     def __str__(self):
-        return self.key
+        return self.key if self.key is not None else repr(self)
 
     def __repr__(self):
+        if self.key is None:
+            return f"{type(self).__name__}.from_file({self._file_repr})"
         return f"{type(self).__name__}(key={self.key!r})"
 
     def _resolve(self, wall):
@@ -97,6 +105,8 @@ class ZoneInfo(tzinfo):
         return offset, ts - (before if offset_at_first == offset else after)
 
     def _fixed(self):
+        if self._file_dst is not None:
+            return self._file_fixed
         return self._canonical in ("UTC", "GMT") or self._canonical.startswith("Etc/GMT")
 
     def utcoffset(self, dt):
@@ -114,6 +124,9 @@ class ZoneInfo(tzinfo):
     def dst(self, dt):
         if dt is None:
             return timedelta(0) if self._fixed() else None
+        if self._file_dst is not None:
+            _, timestamp = self._resolve(dt)
+            return timedelta(seconds=self._file_dst(timestamp))
         # Intl has no DST flag. Approximate standard time from winter and summer.
         jan = self._offset(_timestamp(datetime(dt.year, 1, 1)))
         jul = self._offset(_timestamp(datetime(dt.year, 7, 1)))
