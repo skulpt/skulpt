@@ -2,7 +2,6 @@ function $builtinmodule() {
     const { func, pyCheckArgsLen, int_: pyInt, str, tuple, none, NotImplementedError } = Sk.builtin;
 
     function zoneNames() {
-        pyCheckArgsLen("zone_names", arguments.length, 0, 0);
         if (typeof Intl.supportedValuesOf !== "function") {
             throw new NotImplementedError("Listing time zones requires Intl.supportedValuesOf");
         }
@@ -10,7 +9,6 @@ function $builtinmodule() {
     }
 
     function loadZone(key) {
-        pyCheckArgsLen("load_zone", arguments.length, 1, 1);
         Sk.builtin.pyCheckType("key", "str", Sk.builtin.checkString(key));
         const timeZone = key.toString();
         // Intl also accepts numeric offsets and legacy abbreviations such as
@@ -53,9 +51,10 @@ function $builtinmodule() {
         return new tuple([new func(offset), new func(name), new str(offsetFormatter.resolvedOptions().timeZone)]);
     }
 
-    return {
-        __name__: new str("_zoneinfo"),
-        zone_names: new func(zoneNames),
-        load_zone: new func(loadZone),
-    };
+    const mod = { __name__: new str("_zoneinfo") };
+    Sk.abstr.setUpModuleMethods("_zoneinfo", mod, {
+        zone_names: { $meth: zoneNames, $flags: { NoArgs: true } },
+        load_zone: { $meth: loadZone, $flags: { OneArg: true } },
+    });
+    return mod;
 }
