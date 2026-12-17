@@ -17,38 +17,44 @@ function $builtinmodule() {
             !/^(CET|EET|EST|GMT|HST|MET|MST|PRC|ROC|ROK|UCT|UTC|WET)$/.test(timeZone))) {
             return none.none$;
         }
-        let offsetFormatter;
+        let formatter;
         try {
-            offsetFormatter = new Intl.DateTimeFormat("en-US", { timeZone, timeZoneName: "longOffset" });
+            formatter = new Intl.DateTimeFormat("en-US", {
+                timeZone, timeZoneName: "short", hourCycle: "h23",
+                era: "short", year: "numeric", month: "numeric", day: "numeric",
+                hour: "numeric", minute: "numeric", second: "numeric",
+            });
         } catch (err) {
             if (err instanceof RangeError) {
                 return none.none$;
             }
             throw err;
         }
-        const nameFormatter = new Intl.DateTimeFormat("en-US", { timeZone, timeZoneName: "short" });
-
-        function zonePart(formatter, timestamp) {
-            return formatter.formatToParts(Sk.misceval.asIndexOrThrow(timestamp) * 1000).find(part => part.type === "timeZoneName").value;
-        }
 
         function offset(timestamp) {
             pyCheckArgsLen("offset", arguments.length, 1, 1);
-            // longOffset gives GMT or GMT±HH:MM[:SS], including historical offsets.
-            const value = zonePart(offsetFormatter, timestamp);
-            if (value === "GMT") {
-                return new pyInt(0);
+            // Node 16 lacks longOffset. Read wall-clock fields and interpret
+            // them as UTC to measure the difference from the actual instant.
+            const seconds = Sk.misceval.asIndexOrThrow(timestamp);
+            const parts = {};
+            for (const { type, value } of formatter.formatToParts(seconds * 1000)) {
+                parts[type] = value;
             }
-            const [hours, minutes, seconds = 0] = value.slice(4).split(":").map(Number);
-            return new pyInt((value[3] === "-" ? -1 : 1) * (hours * 3600 + minutes * 60 + seconds));
+            // setUTCFullYear avoids Date.UTC's special handling of years 0-99.
+            const wall = new Date(0);
+            const year = parts.era === "BC" ? 1 - parts.year : Number(parts.year);
+            wall.setUTCFullYear(year, parts.month - 1, parts.day);
+            wall.setUTCHours(parts.hour, parts.minute, parts.second);
+            return new pyInt(wall.getTime() / 1000 - seconds);
         }
 
         function name(timestamp) {
             pyCheckArgsLen("name", arguments.length, 1, 1);
-            return new str(zonePart(nameFormatter, timestamp));
+            const parts = formatter.formatToParts(Sk.misceval.asIndexOrThrow(timestamp) * 1000);
+            return new str(parts.find(part => part.type === "timeZoneName").value);
         }
 
-        return new tuple([new func(offset), new func(name), new str(offsetFormatter.resolvedOptions().timeZone)]);
+        return new tuple([new func(offset), new func(name), new str(formatter.resolvedOptions().timeZone)]);
     }
 
     const mod = { __name__: new str("_zoneinfo") };
