@@ -3,6 +3,7 @@
 Use the host's Intl database instead of loading TZif fixtures. Intl short
 names are locale-dependent, so only compare exact abbreviations for UTC.
 """
+import io
 import sys
 import unittest
 import zoneinfo
@@ -44,11 +45,9 @@ class ZoneInfoTest(unittest.TestCase):
             with self.assertRaises(zoneinfo.ZoneInfoNotFoundError):
                 ZoneInfo(bad_key)
 
-    # CPython's file and search path tests require TZif filesystem access.
+    # Custom filesystem search paths are unavailable in the browser.
     @unittest.skipUnless(sys.implementation.name == "skulpt", "Skulpt only")
     def test_skulpt_filesystem_guards(self):
-        with self.assertRaises(NotImplementedError):
-            ZoneInfo.from_file(None)
         with self.assertRaises(NotImplementedError):
             zoneinfo.reset_tzpath(["/usr/share/zoneinfo"])
 
@@ -203,6 +202,77 @@ class ZoneInfoTest(unittest.TestCase):
             self.assertEqual(dt.utcoffset(), timedelta(hours=offset))
             self.assertEqual(dt.dst(), timedelta(hours=dst))
             self.assertTrue(dt.tzname())
+
+
+class ZoneInfoFileTest(unittest.TestCase):
+    # Asia/Tokyo from CPython test_zoneinfo/data/zoneinfo_data.json,
+    # decoded from base85 and decompressed so the test needs no lzma.
+    tokyo = bytes.fromhex(
+        "545a69663200000000000000000000000000000000000004000000040000000000000009"
+        "000000040000000c80000000d73e0270d7ed59f0d8f8fa70d9cd3bf0db0700f0dbad1df0"
+        "dce6e2f0dd8cfff003010201020102010200008303000000008ca0010400007e90000800"
+        "007e9000084c4d54004a4454004a5354000000000100000001545a696632000000000000"
+        "00000000000000000000000004000000040000000000000009000000040000000cffffff"
+        "ff65c2a470ffffffffd73e0270ffffffffd7ed59f0ffffffffd8f8fa70ffffffffd9cd3b"
+        "f0ffffffffdb0700f0ffffffffdbad1df0ffffffffdce6e2f0ffffffffdd8cfff0030102"
+        "01020102010200008303000000008ca0010400007e90000800007e9000084c4d54004a44"
+        "54004a53540000000001000000010a4a53542d390a"
+    )
+
+    def test_from_file(self):
+        with io.BytesIO(self.tokyo) as f:
+            zi = ZoneInfo.from_file(f, key="UTC")
+            self.assertFalse(f.closed)
+        self.assertEqual(zi.key, "UTC")
+        self.assertIsNot(zi, ZoneInfo("UTC"))
+        self.assertEqual(datetime(2020, 1, 1, tzinfo=zi).tzname(), "JST")
+        self.assertEqual(ZoneInfo("UTC").tzname(None), "UTC")
+
+    def test_tokyo(self):
+        # ZoneDumpData._Asia_Tokyo. The autumn transition was at 25:00.
+        zi = ZoneInfo.from_file(io.BytesIO(self.tokyo))
+        self.assertIsNone(zi.key)
+        self.assertEqual(str(zi), repr(zi))
+        for fold, name, hours, dst in [(0, "JDT", 10, 1), (1, "JST", 9, 0)]:
+            dt = datetime(1948, 9, 12, 0, 30, tzinfo=zi, fold=fold)
+            self.assertEqual(dt.tzname(), name)
+            self.assertEqual(dt.utcoffset(), timedelta(hours=hours))
+            self.assertEqual(dt.dst(), timedelta(hours=dst))
+            self.assertEqual(dt.astimezone(timezone.utc).astimezone(zi).fold, fold)
+
+    def test_bad_zones(self):
+        for data in [b"", b"AAAA3" + b" " * 15, self.tokyo[:-1]]:
+            with self.assertRaises(ValueError):
+                ZoneInfo.from_file(io.BytesIO(data))
+
+    def zone_from_tzstr(self, rule):
+        # CPython TZStrTest.populate_tzstr_header and zone_from_tzstr.
+        header = b"TZif3" + b" " * 15 + b"\x00" * 24
+        with io.BytesIO(header * 2) as f:
+            f.seek(0, 2)
+            f.write(b"\n" + rule.encode("ascii") + b"\n")
+            f.seek(0)
+            return ZoneInfo.from_file(f)
+
+    def test_tzstr_from_utc(self):
+        zone = self.zone_from_tzstr("IST-1GMT0,M10.5.0,M3.5.0/1")
+        for hour, fold, name, dst in [(0, 0, "IST", 0), (1, 1, "GMT", -1)]:
+            utc = datetime(2487, 10, 26, hour, 30, tzinfo=timezone.utc)
+            local = utc.astimezone(zone)
+            self.assertEqual(local.hour, 1)
+            self.assertEqual(local.fold, fold)
+            self.assertEqual(local.tzname(), name)
+            self.assertEqual(local.dst(), timedelta(hours=dst))
+
+    def test_tzstr_localized(self):
+        zone = self.zone_from_tzstr("AEST-10AEDT,M10.1.0,M4.1.0/3")
+        self.assertEqual(datetime(2040, 1, 1, tzinfo=zone).tzname(), "AEDT")
+        self.assertEqual(datetime(2040, 7, 1, tzinfo=zone).tzname(), "AEST")
+
+    def test_invalid_tzstr(self):
+        for rule in ["PST8PDT", "GMT0,M3.2.0,M11.1.0", "EST5EDT,M13.1.0,M11.1.0"]:
+            with self.assertRaises(ValueError):
+                self.zone_from_tzstr(rule)
 
 
 if __name__ == "__main__":
