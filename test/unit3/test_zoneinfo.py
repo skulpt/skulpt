@@ -269,6 +269,15 @@ class ZoneInfoFileTest(unittest.TestCase):
         self.assertEqual(datetime(2040, 1, 1, tzinfo=zone).tzname(), "AEDT")
         self.assertEqual(datetime(2040, 7, 1, tzinfo=zone).tzname(), "AEST")
 
+    def test_permanent_dst(self):
+        # CPython TZStrTest models permanent DST with coincident transitions.
+        zone = self.zone_from_tzstr("EST5EDT,0/0,J365/25")
+        for year in (2019, 2020, 2400):
+            dt = datetime(year, 1, 1, tzinfo=zone)
+            self.assertEqual(dt.tzname(), "EDT")
+            self.assertEqual(dt.utcoffset(), timedelta(hours=-4))
+            self.assertEqual(dt.dst(), timedelta(hours=1))
+
     def test_invalid_tzstr(self):
         for rule in ["PST8PDT", "GMT0,M3.2.0,M11.1.0", "EST5EDT,M13.1.0,M11.1.0"]:
             with self.assertRaises(ValueError):

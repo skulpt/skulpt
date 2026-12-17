@@ -11,8 +11,10 @@ function $builtinmodule() {
 
     function clock(text, limit) {
         const match = /^([+-]?)(\d{1,3})(?::(\d\d)(?::(\d\d))?)?$/.exec(text);
-        check(match && +match[2] <= limit && !(+match[3] > 59 || +match[4] > 59));
-        return (match[1] === "-" ? -1 : 1) * (+match[2] * 3600 + +(match[3] || 0) * 60 + +(match[4] || 0));
+        check(match);
+        const [, sign, hours, minutes = 0, seconds = 0] = match;
+        check(+hours <= limit && +minutes <= 59 && +seconds <= 59);
+        return (sign === "-" ? -1 : 1) * (hours * 3600 + minutes * 60 + Number(seconds));
     }
 
     // A rule names a local date and time in the offset *before* the change.
@@ -67,9 +69,17 @@ function $builtinmodule() {
         return {
             lookup(ts) {
                 const year = new Date(ts * 1000).getUTCFullYear();
-                const a = start(year), b = end(year);
-                const summer = a < b ? a <= ts && ts < b : ts >= a || ts < b;
-                return summer ? daylight : standard;
+                // Local transition times can spill into an adjacent UTC year.
+                // For permanent DST the previous end coincides with the new start.
+                function latest(rule) {
+                    let candidateYear = year + 1;
+                    let instant = rule(candidateYear);
+                    while (instant > ts) {
+                        instant = rule(--candidateYear);
+                    }
+                    return instant;
+                }
+                return latest(start) >= latest(end) ? daylight : standard;
             },
         };
     }
@@ -81,7 +91,8 @@ function $builtinmodule() {
         function header(width) {
             check(pos + 44 <= bytes.length && view.getUint32(pos) === 0x545a6966); // TZif
             const version = bytes[pos + 4];
-            check(width === 4 ? [0, 50, 51, 52].includes(version) : [50, 51, 52].includes(version));
+            // Version 1 uses a NUL byte. Later versions use ASCII digits.
+            check((width === 4 && version === 0) || "234".includes(String.fromCharCode(version)));
             pos += 20;
             const counts = [];
             for (let i = 0; i < 6; i++, pos += 4) {
@@ -120,16 +131,21 @@ function $builtinmodule() {
         const names = pos + block.types * 6;
         const types = [];
         for (let i = 0; i < block.types; i++, pos += 6) {
-            let p = names + bytes[pos + 5];
+            let namePos = names + bytes[pos + 5];
             let name = "";
-            while (p < names + block.chars && bytes[p]) {
-                name += String.fromCharCode(bytes[p++]);
+            while (namePos < names + block.chars && bytes[namePos]) {
+                name += String.fromCharCode(bytes[namePos++]);
             }
-            check(p < names + block.chars);
+            check(namePos < names + block.chars);
             types.push({ offset: view.getInt32(pos), daylight: bytes[pos + 4], name, dst: 0 });
         }
         check(indices.every(index => index < types.length) && (types.length || footer));
 
+        inferDst(types, indices);
+        return zoneFunctions(times, indices, types, footer);
+    }
+
+    function inferDst(types, indices) {
         // TZif stores only a DST flag. Infer the saving from adjacent
         // standard offsets, as in CPython's _utcoff_to_dstoff.
         for (let i = 1; i < indices.length; i++) {
@@ -148,10 +164,12 @@ function $builtinmodule() {
                 type.dst = 3600;
             }
         }
+    }
 
-        const before = types.find(type => !type.daylight) || types[indices[0]] || types[0];
+    function zoneFunctions(times, indices, types, footer) {
+        const initial = types.find(type => !type.daylight) || types[indices[0]] || types[0];
         const fixed = types.length <= 1 && (!footer || (footer.fixed &&
-            (!before || (footer.fixed.offset === before.offset && footer.fixed.name === before.name))));
+            (!initial || (footer.fixed.offset === initial.offset && footer.fixed.name === initial.name))));
         function lookup(ts) {
             if (footer && (!times.length || ts > times[times.length - 1])) {
                 return footer.lookup(ts);
@@ -165,7 +183,7 @@ function $builtinmodule() {
                     hi = mid;
                 }
             }
-            return lo ? types[indices[lo - 1]] : before;
+            return lo ? types[indices[lo - 1]] : initial;
         }
 
         function field(key, cls) {
@@ -182,7 +200,7 @@ function $builtinmodule() {
         parse: {
             $meth(data) {
                 Sk.builtin.pyCheckType("data", "bytes", Sk.builtin.checkBytes(data));
-                return readZone(data.v);
+                return readZone(Sk.ffi.remapToJs(data));
             },
             $flags: { OneArg: true },
         },
