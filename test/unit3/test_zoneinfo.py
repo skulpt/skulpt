@@ -146,9 +146,19 @@ class ZoneInfoTest(unittest.TestCase):
 
 
     def test_available_timezones(self):
+        if sys.implementation.name == "skulpt" and not jseval("typeof Intl.supportedValuesOf === 'function'"):
+            with self.assertRaises(NotImplementedError):
+                zoneinfo.available_timezones()
+            return
         zones = zoneinfo.available_timezones()
         self.assertIn("UTC", zones)
         self.assertIn("America/Los_Angeles", zones)
+
+    def test_offset_across_year_boundary(self):
+        # JS Date.UTC treats years 0-99 as 1900-1999. The local date can
+        # also fall in 1 BC even though the UTC instant is in year 1.
+        zone = ZoneInfo("Etc/GMT+5")
+        self.assertEqual(datetime(1, 1, 1, tzinfo=zone).utcoffset(), timedelta(hours=-5))
 
     # ZoneDumpData examples from CPython. Each transition is expressed
     # in local time using the offset in effect just before the change.
