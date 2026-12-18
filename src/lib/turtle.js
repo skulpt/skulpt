@@ -1903,7 +1903,7 @@ function generateTurtleModule(_target) {
     function drawFill() {
         var context = this.context(),
             path  = this.fillBuffer,
-            i;
+            start, i;
 
         if (!context || !path || !path.length) return;
 
@@ -1917,14 +1917,16 @@ function generateTurtleModule(_target) {
         context.fillStyle = this.fill;
         context.fill();
         for(i = 1; i < path.length; i++) {
-            if (!path[i].stroke) {
+            // translate() records the pen state at the start of each move.
+            start = path[i-1];
+            if (!start.stroke) {
                 continue;
             }
 
             context.beginPath();
-            context.moveTo(path[i-1].x, path[i-1].y);
-            context.lineWidth   = path[i].size * getScreen().lineScale;
-            context.strokeStyle = path[i].color;
+            context.moveTo(start.x, start.y);
+            context.lineWidth   = start.size * getScreen().lineScale;
+            context.strokeStyle = start.color;
             context.lineTo(path[i].x, path[i].y);
             context.stroke();
         }
