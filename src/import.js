@@ -23,7 +23,18 @@ Sk.importSearchPathForName = function (name, ext, searchPath) {
         return Sk.misceval.chain(
             Sk.misceval.tryCatch(function() {
                 return Sk.read(filename);
-            }, function(e) { /* Exceptions signal "not found" */ }),
+            }, function(e) {
+                // Readers often throw a string or JS error for a missing path.
+                if (!(e instanceof Sk.builtin.BaseException)) {
+                    return;
+                }
+                // Readers also use IOError and ImportError for misses. Let exits,
+                // interrupts and a synchronous caller's refusal to block escape
+                // so an "except ImportError" fallback cannot hide them.
+                if (!(e instanceof Sk.builtin.Exception) || e instanceof Sk.builtin.SuspensionError) {
+                    throw e;
+                }
+            }),
             function(code) {
                 if (code !== undefined) {
                     // This will cause the iterFor() to return the specified value
