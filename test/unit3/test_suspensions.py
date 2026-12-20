@@ -109,6 +109,43 @@ class Test_Suspensions(unittest.TestCase):
         self.assertFalse(0 in x)
         self.assertTrue(1 in x)
     
+    def test_synchronous_repr_rejects_sleep_even_in_finally(self):
+        class Example:
+            cleanup_error = None
+
+            def __repr__(self):
+                try:
+                    sleep(0)
+                finally:
+                    # Catch only the cleanup failure so the original error still escapes.
+                    try:
+                        sleep(0)
+                    except Exception as error:
+                        self.cleanup_error = error
+                return "example"
+
+        example = Example()
+        with self.assertRaises(Exception) as original:
+            repr(example)
+        self.assertEqual(type(original.exception).__name__, "SuspensionError")
+        self.assertEqual(type(example.cleanup_error).__name__, "SuspensionError")
+        self.assertIsNot(example.cleanup_error, original.exception)
+
+    def test_synchronous_repr_can_handle_each_blocking_call(self):
+        errors = []
+
+        class Example:
+            def __repr__(self):
+                for _ in range(2):
+                    try:
+                        sleep(0)
+                    except Exception as error:
+                        errors.append(type(error).__name__)
+                return "fallback"
+
+        self.assertEqual(repr(Example()), "fallback")
+        self.assertEqual(errors, ["SuspensionError", "SuspensionError"])
+
     def test_suspension_error(self):
         x = SleepingDunderFail()
         with self.assertRaises(Exception) as e:
