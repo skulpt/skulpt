@@ -48,29 +48,58 @@ Sk.exportSymbol("Sk.misceval.Suspension", Sk.misceval.Suspension);
 
 /**
  * @description
- * Well this seems pretty obvious by the name what it should do..
+ * Resume once by raising an exception where execution paused, even at an
+ * optional yield. A handler or finally block can return a new suspension
+ * for the caller to resume. The caller must still handle any rejection
+ * of the underlying promise.
+ *
+ * @param {Sk.misceval.Suspension} susp
+ * @param {Sk.builtin.BaseException} error The exception instance to raise.
+ * @returns {*} The result of resuming, possibly another suspension.
+ */
+Sk.misceval.throwIntoSuspension = function (susp, error) {
+    if (!susp.child) {
+        throw error;
+    }
+    let leaf = susp.child;
+    while (leaf.child) {
+        leaf = leaf.child;
+    }
+    // Skip the leaf's normal resume for this call only. Resuming from the
+    // outermost frame lets Python and JS unwind through their cleanup handlers.
+    const original = leaf.resume;
+    leaf.resume = () => {
+        throw error;
+    };
+    try {
+        return susp.resume();
+    } finally {
+        leaf.resume = original;
+    }
+};
+Sk.exportSymbol("Sk.misceval.throwIntoSuspension", Sk.misceval.throwIntoSuspension);
+
+/**
+ * @description
+ * Resume optional suspensions and raise SuspensionError at any call that would block.
  *
  * @param {Sk.misceval.Suspension} susp
  * @param {string=} message
  */
 Sk.misceval.retryOptionalSuspensionOrThrow = function (susp, message) {
     while (susp instanceof Sk.misceval.Suspension) {
-        if (!susp.optional) {
-            const err = new Sk.builtin.SuspensionError(message || "Cannot call a function that blocks or suspends here");
-            let prev_susp = susp;
-            const tb = [];
-            while (prev_susp != null) {
-                if (prev_susp.$lineno) {
-                    // compile code added attributes so fill the traceback
-                    tb.push({ filename: prev_susp.$filename, lineno: prev_susp.$lineno, colno: prev_susp.$colno });
-                }
-                prev_susp = prev_susp.child;
-            }
-            tb.reverse();
-            err.traceback.push(...tb);
-            throw err;
+        if (susp.optional) {
+            susp = susp.resume();
+            continue;
         }
-        susp = susp.resume();
+        if (susp.data && susp.data["type"] === SUSP_PROMISE) {
+            // The operation can still reject after we raise SuspensionError below.
+            // Attach a rejection handler now and fall through without waiting.
+            Promise.resolve(susp.data["promise"]).catch(() => {});
+        }
+        // A synchronous caller cannot wait even if a handler blocks again.
+        const error = new Sk.builtin.SuspensionError(message || "Cannot call a function that blocks or suspends here");
+        susp = Sk.misceval.throwIntoSuspension(susp, error);
     }
     return susp;
 };
