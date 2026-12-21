@@ -6,6 +6,10 @@
     "skulpt"
   ],
   "main": "./main.js",
+  "files": [
+    "main.js",
+    "dist/"
+  ],
   "scripts": {
     "help": "node support/build/help.js",
     "regenparser": "node support/build/regenparser.js",
@@ -21,6 +25,7 @@
     "build-es3": "npm run build -- --env.languageOut=ECMASCRIPT3",
     "build-es5": "npm run build -- --env.languageOut=ECMASCRIPT5",
     "build-es19": "npm run build -- --env.languageOut=ECMASCRIPT_2019",
+    "build:release": "node support/build/release.js",
     "predevbuild": "node support/build/wrapmodules.js internal",
     "devbuild": "webpack --mode development",
     "postdevbuild": "node support/build/wrapmodules.js builtin",
@@ -44,7 +49,6 @@
     "name": "Brad Miller"
   },
   "license": "MIT",
-  "private": true,
   "devDependencies": {
     "acorn": "^8.19.0",
     "chalk": "^2.4.2",
